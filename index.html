@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio</title>
+
+    <!-- GSAP Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+    <style>
+        /* Reset and Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', 'Helvetica', sans-serif;
+            overflow-x: hidden;
+            overflow-y: auto;
+            background: #000000;
+            color: #FFFFFF;
+            cursor: none;
+        }
+
+        /* WebGL Canvas for Distortion Shader */
+        #distortion-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10000;
+            pointer-events: none;
+        }
+
+        /* 3D Red Circles with Parallax - Background Elements */
+        .red-circle {
+            position: fixed;
+            border-radius: 50%;
+            pointer-events: none;
+            will-change: transform;
+            z-index: 1;
+            opacity: 0.6;
+        }
+
+        .red-circle-1 {
+            width: 150px;
+            height: 150px;
+            top: 20%;
+            left: 15%;
+            background: radial-gradient(circle at 30% 30%, #FF3333, #CC0000, #990000);
+            box-shadow:
+                0 0 40px rgba(255, 0, 0, 0.5),
+                inset -15px -15px 30px rgba(0, 0, 0, 0.5),
+                inset 15px 15px 30px rgba(255, 100, 100, 0.3);
+            filter: blur(1px);
+        }
+
+        .red-circle-2 {
+            width: 120px;
+            height: 120px;
+            bottom: 15%;
+            right: 20%;
+            background: radial-gradient(circle at 35% 35%, #FF4444, #DD0000, #AA0000);
+            box-shadow:
+                0 0 35px rgba(255, 0, 0, 0.4),
+                inset -12px -12px 25px rgba(0, 0, 0, 0.4),
+                inset 12px 12px 25px rgba(255, 100, 100, 0.25);
+            filter: blur(1px);
+        }
+
+        /* Horizontal Scroll Container */
+        .scroll-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .horizontal-sections {
+            display: flex;
+            height: 100vh;
+            width: 400vw;
+            will-change: transform;
+        }
+
+        /* Section Base Styles */
+        section {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 80px;
+        }
+
+        /* Navigation Dots */
+        .nav-dots {
+            position: fixed;
+            right: 50px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .nav-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+
+        .nav-dot.active {
+            background: #FF0000;
+            transform: scale(1.3);
+            border-color: #FF0000;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.8);
+        }
+
+        .nav-dot:hover {
+            transform: scale(1.2);
+            background: rgba(255, 0, 0, 0.6);
+        }
+
+        /* Typography */
+        .title {
+            font-size: 15vw;
+            font-weight: 900;
+            line-height: 0.9;
+            text-transform: uppercase;
+            letter-spacing: -0.05em;
+            color: #FFFFFF;
+        }
+
+        .subtitle {
+            font-size: 2vw;
+            font-weight: 300;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            color: #FFFFFF;
+            opacity: 0.7;
+        }
+
+        .accent-red {
+            color: #FF0000;
+            text-shadow: 0 0 30px rgba(255, 0, 0, 0.8);
+        }
+
+        /* Section 1 - Hero */
+        #hero {
+            background: #000000;
+            position: relative;
+        }
+
+        .hero-content {
+            text-align: center;
+            z-index: 10;
+        }
+
+        .hero-title {
+            font-size: 16vw;
+            font-weight: 900;
+            line-height: 0.85;
+            margin-bottom: 40px;
+            text-transform: uppercase;
+            letter-spacing: -0.05em;
+            color: #FFFFFF;
+        }
+
+        .hero-subtitle {
+            font-size: 2.5vw;
+            font-weight: 300;
+            letter-spacing: 0.5em;
+            text-transform: uppercase;
+            color: #FFFFFF;
+            opacity: 0.6;
+        }
+
+        /* Section 2 - About */
+        #about {
+            background: #FFFFFF;
+            color: #000000;
+        }
+
+        .about-content {
+            text-align: center;
+            z-index: 10;
+            max-width: 1200px;
+        }
+
+        .about-title {
+            font-size: 12vw;
+            font-weight: 900;
+            margin-bottom: 60px;
+            text-transform: uppercase;
+            letter-spacing: -0.03em;
+        }
+
+        .about-label {
+            font-size: 1.5vw;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            opacity: 0.4;
+        }
+
+        /* Section 3 - Work */
+        #work {
+            background: #000000;
+        }
+
+        .work-content {
+            z-index: 10;
+            width: 100%;
+            max-width: 1400px;
+        }
+
+        .work-title {
+            font-size: 10vw;
+            font-weight: 900;
+            text-align: center;
+            margin-bottom: 100px;
+            text-transform: uppercase;
+            letter-spacing: -0.03em;
+        }
+
+        .work-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 40px;
+        }
+
+        .work-item {
+            aspect-ratio: 1;
+            background: #FFFFFF;
+            border: 3px solid #FFFFFF;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s ease;
+        }
+
+        .work-item:hover {
+            transform: scale(1.05);
+            border-color: #FF0000;
+            box-shadow: 0 0 60px rgba(255, 0, 0, 0.6);
+        }
+
+        .work-item-inner {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3vw;
+            font-weight: 900;
+            color: #000000;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            transition: all 0.4s ease;
+        }
+
+        .work-item:hover .work-item-inner {
+            background: #FF0000;
+            color: #FFFFFF;
+        }
+
+        /* Section 4 - Contact */
+        #contact {
+            background: #FFFFFF;
+            color: #000000;
+        }
+
+        .contact-content {
+            text-align: center;
+            z-index: 10;
+        }
+
+        .contact-title {
+            font-size: 14vw;
+            font-weight: 900;
+            margin-bottom: 60px;
+            text-transform: uppercase;
+            letter-spacing: -0.04em;
+        }
+
+        .contact-email {
+            font-size: 3vw;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            color: #000000;
+            text-decoration: none;
+            border-bottom: 4px solid #000000;
+            transition: all 0.3s ease;
+            display: inline-block;
+            padding-bottom: 10px;
+        }
+
+        .contact-email:hover {
+            color: #FF0000;
+            border-bottom-color: #FF0000;
+            transform: translateY(-5px);
+        }
+
+        /* Scroll Indicator */
+        .scroll-indicator {
+            position: fixed;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            color: #FFFFFF;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.3em;
+            opacity: 0.5;
+            transition: opacity 0.3s ease;
+        }
+
+        .scroll-arrow {
+            display: block;
+            text-align: center;
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .hero-title {
+                font-size: 20vw;
+            }
+
+            .hero-subtitle {
+                font-size: 4vw;
+            }
+
+            .work-grid {
+                grid-template-columns: 1fr;
+            }
+
+            section {
+                padding: 40px;
+            }
+
+            .nav-dots {
+                right: 20px;
+            }
+
+            .red-circle-1 {
+                width: 80px;
+                height: 80px;
+            }
+
+            .red-circle-2 {
+                width: 60px;
+                height: 60px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- WebGL Canvas for Distortion Shader -->
+    <canvas id="distortion-canvas"></canvas>
+
+    <!-- 3D Red Circles with Parallax -->
+    <div class="red-circle red-circle-1"></div>
+    <div class="red-circle red-circle-2"></div>
+
+    <!-- Navigation Dots -->
+    <div class="nav-dots">
+        <div class="nav-dot active" data-section="0"></div>
+        <div class="nav-dot" data-section="1"></div>
+        <div class="nav-dot" data-section="2"></div>
+        <div class="nav-dot" data-section="3"></div>
+    </div>
+
+    <!-- Scroll Indicator -->
+    <div class="scroll-indicator">
+        <span class="scroll-arrow">→</span>
+        SCROLL
+    </div>
+
+    <!-- Horizontal Scroll Container -->
+    <div class="scroll-container">
+        <div class="horizontal-sections">
+
+            <!-- Section 1: Hero -->
+            <section id="hero">
+                <div class="hero-content">
+                    <h1 class="hero-title">TRAVEL<br><span class="accent-red">.</span></h1>
+                    <p class="hero-subtitle">PORTFOLIO</p>
+                </div>
+            </section>
+
+            <!-- Section 2: About -->
+            <section id="about">
+                <div class="about-content">
+                    <h2 class="about-title">EXPLORE<span class="accent-red">.</span></h2>
+                    <p class="about-label">DISCOVER</p>
+                </div>
+            </section>
+
+            <!-- Section 3: Work -->
+            <section id="work">
+                <div class="work-content">
+                    <h2 class="work-title">WORK<span class="accent-red">.</span></h2>
+                    <div class="work-grid">
+                        <div class="work-item">
+                            <div class="work-item-inner">01</div>
+                        </div>
+                        <div class="work-item">
+                            <div class="work-item-inner">02</div>
+                        </div>
+                        <div class="work-item">
+                            <div class="work-item-inner">03</div>
+                        </div>
+                        <div class="work-item">
+                            <div class="work-item-inner">04</div>
+                        </div>
+                        <div class="work-item">
+                            <div class="work-item-inner">05</div>
+                        </div>
+                        <div class="work-item">
+                            <div class="work-item-inner">06</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section 4: Contact -->
+            <section id="contact">
+                <div class="contact-content">
+                    <h2 class="contact-title">CONNECT<span class="accent-red">.</span></h2>
+                    <a href="mailto:hello@example.com" class="contact-email">HELLO@EXAMPLE.COM</a>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // WEBGL DISTORTION SHADER CURSOR
+        // ==========================================
+
+        const canvas = document.getElementById('distortion-canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+
+        if (!gl) {
+            console.error('WebGL not supported');
+        }
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Mouse position
+        let mouseX = 0.5;
+        let mouseY = 0.5;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX / window.innerWidth;
+            mouseY = 1.0 - (e.clientY / window.innerHeight);
+        });
+
+        // Vertex Shader
+        const vertexShaderSource = `
+            attribute vec2 a_position;
+            varying vec2 v_uv;
+
+            void main() {
+                v_uv = a_position * 0.5 + 0.5;
+                gl_Position = vec4(a_position, 0.0, 1.0);
+            }
+        `;
+
+        // Fragment Shader with Glitch Distortion Effect
+        const fragmentShaderSource = `
+            precision mediump float;
+
+            uniform vec2 u_resolution;
+            uniform vec2 u_mouse;
+            uniform float u_time;
+
+            varying vec2 v_uv;
+
+            // Random function for glitch noise
+            float random(vec2 st) {
+                return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+            }
+
+            void main() {
+                vec2 uv = gl_FragCoord.xy / u_resolution;
+                vec2 center = u_mouse;
+
+                // Distance from mouse cursor
+                float dist = distance(uv, center);
+
+                // Glitch effect radius
+                float glitchRadius = 0.15;
+
+                // Calculate color and effects
+                float alpha = 0.0;
+                vec3 color = vec3(0.0);
+
+                if (dist < glitchRadius) {
+                    float intensity = 1.0 - (dist / glitchRadius);
+                    intensity = pow(intensity, 1.2);
+
+                    // Create glitch blocks - horizontal displacement
+                    float blockY = floor(uv.y * 30.0 + u_time * 2.0);
+                    float noise = random(vec2(blockY, floor(u_time * 3.0)));
+
+                    // Horizontal pixel displacement for glitch effect
+                    float displacement = 0.0;
+                    if (noise > 0.7) {
+                        displacement = (noise - 0.7) * 0.1 * intensity;
+                    }
+
+                    // RGB channel separation for chromatic aberration glitch
+                    vec2 offsetR = vec2(displacement * 1.5, 0.0);
+                    vec2 offsetG = vec2(0.0, 0.0);
+                    vec2 offsetB = vec2(-displacement * 1.5, 0.0);
+
+                    // Digital noise pattern
+                    float digitalNoise = random(uv * 100.0 + u_time * 10.0);
+
+                    // Scanline effect
+                    float scanline = sin(uv.y * 200.0 + u_time * 5.0) * 0.5 + 0.5;
+                    scanline = pow(scanline, 3.0);
+
+                    // Create glitchy color with RGB split
+                    float redChannel = intensity * (1.0 + offsetR.x * 10.0);
+                    float greenChannel = intensity * 0.3;
+                    float blueChannel = intensity * 0.2;
+
+                    // Add digital artifacts
+                    if (digitalNoise > 0.95) {
+                        redChannel += 0.5;
+                        greenChannel += 0.5;
+                        blueChannel += 0.5;
+                    }
+
+                    // Pixel block glitch - create blocky distortion
+                    float blockSize = 15.0;
+                    vec2 blockUV = floor(uv * blockSize + vec2(u_time * 2.0, 0.0)) / blockSize;
+                    float blockNoise = random(blockUV);
+
+                    if (blockNoise > 0.85 && dist < glitchRadius * 0.7) {
+                        // Create solid glitch blocks
+                        redChannel = 1.0;
+                        greenChannel = 0.0;
+                        blueChannel = 0.0;
+                    }
+
+                    // Combine effects
+                    color = vec3(redChannel, greenChannel, blueChannel);
+
+                    // Add scanlines
+                    color *= 0.8 + scanline * 0.2;
+
+                    // Add static/white noise
+                    color += vec3(digitalNoise * 0.15);
+
+                    // Pulsing glitch intensity
+                    float pulse = abs(sin(u_time * 4.0));
+                    color *= 0.7 + pulse * 0.3;
+
+                    alpha = intensity * 0.6;
+                }
+
+                gl_FragColor = vec4(color, alpha);
+            }
+        `;
+
+        // Compile shader
+        function createShader(gl, type, source) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                console.error('Shader compilation error:', gl.getShaderInfoLog(shader));
+                gl.deleteShader(shader);
+                return null;
+            }
+
+            return shader;
+        }
+
+        // Create program
+        const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexShaderSource);
+        const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentShaderSource);
+
+        const program = gl.createProgram();
+        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, fragmentShader);
+        gl.linkProgram(program);
+
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            console.error('Program linking error:', gl.getProgramInfoLog(program));
+        }
+
+        gl.useProgram(program);
+
+        // Create buffer for fullscreen quad
+        const positions = new Float32Array([
+            -1, -1,
+            1, -1,
+            -1, 1,
+            1, 1,
+        ]);
+
+        const positionBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+
+        const a_position = gl.getAttribLocation(program, 'a_position');
+        gl.enableVertexAttribArray(a_position);
+        gl.vertexAttribPointer(a_position, 2, gl.FLOAT, false, 0, 0);
+
+        // Get uniform locations
+        const u_resolution = gl.getUniformLocation(program, 'u_resolution');
+        const u_mouse = gl.getUniformLocation(program, 'u_mouse');
+        const u_time = gl.getUniformLocation(program, 'u_time');
+
+        // Enable blending for transparency
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+        // Animation loop
+        let startTime = Date.now();
+
+        function render() {
+            const currentTime = (Date.now() - startTime) * 0.001;
+
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+
+            gl.uniform2f(u_resolution, canvas.width, canvas.height);
+            gl.uniform2f(u_mouse, mouseX, mouseY);
+            gl.uniform1f(u_time, currentTime);
+
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+            requestAnimationFrame(render);
+        }
+
+        render();
+
+        // ==========================================
+        // GSAP ANIMATIONS & PARALLAX
+        // ==========================================
+
+        gsap.registerPlugin(ScrollTrigger);
+
+        // Horizontal Scroll Setup
+        const sections = gsap.utils.toArray('section');
+        const container = document.querySelector('.horizontal-sections');
+
+        const totalWidth = container.scrollWidth;
+        const viewportWidth = window.innerWidth;
+        const scrollDistance = totalWidth - viewportWidth;
+
+        gsap.to(container, {
+            x: -scrollDistance,
+            ease: 'none',
+            scrollTrigger: {
+                trigger: '.scroll-container',
+                start: 'top top',
+                end: () => `+=${scrollDistance}`,
+                scrub: 1,
+                pin: true,
+                anticipatePin: 1,
+                invalidateOnRefresh: true
+            }
+        });
+
+        // Navigation Dots
+        const navDots = document.querySelectorAll('.nav-dot');
+
+        navDots.forEach((dot, index) => {
+            dot.addEventListener('click', () => {
+                const sectionWidth = window.innerWidth;
+                const scrollTo = sectionWidth * index;
+
+                gsap.to(window, {
+                    duration: 1.5,
+                    scrollTo: scrollTo,
+                    ease: 'power2.inOut'
+                });
+            });
+        });
+
+        // Update active dot on scroll
+        ScrollTrigger.create({
+            trigger: '.scroll-container',
+            start: 'top top',
+            end: () => `+=${scrollDistance}`,
+            onUpdate: (self) => {
+                const progress = self.progress;
+                const currentSection = Math.floor(progress * sections.length);
+
+                navDots.forEach((dot, index) => {
+                    if (index === currentSection) {
+                        dot.classList.add('active');
+                    } else {
+                        dot.classList.remove('active');
+                    }
+                });
+
+                // Hide scroll indicator after first scroll
+                if (progress > 0.05) {
+                    gsap.to('.scroll-indicator', { opacity: 0, duration: 0.3 });
+                } else {
+                    gsap.to('.scroll-indicator', { opacity: 0.5, duration: 0.3 });
+                }
+            }
+        });
+
+        // 3D Parallax Effect for Red Circles
+        const circle1 = document.querySelector('.red-circle-1');
+        const circle2 = document.querySelector('.red-circle-2');
+
+        // Mouse parallax
+        document.addEventListener('mousemove', (e) => {
+            const mouseXPercent = (e.clientX / window.innerWidth - 0.5) * 2;
+            const mouseYPercent = (e.clientY / window.innerHeight - 0.5) * 2;
+
+            // Circle 1 - moves more
+            gsap.to(circle1, {
+                x: mouseXPercent * 80,
+                y: mouseYPercent * 80,
+                rotationY: mouseXPercent * 20,
+                rotationX: -mouseYPercent * 20,
+                duration: 1,
+                ease: 'power2.out'
+            });
+
+            // Circle 2 - moves less
+            gsap.to(circle2, {
+                x: mouseXPercent * 50,
+                y: mouseYPercent * 50,
+                rotationY: mouseXPercent * 15,
+                rotationX: -mouseYPercent * 15,
+                duration: 1.2,
+                ease: 'power2.out'
+            });
+        });
+
+        // Scroll parallax for circles
+        ScrollTrigger.create({
+            trigger: '.scroll-container',
+            start: 'top top',
+            end: () => `+=${scrollDistance}`,
+            scrub: 1,
+            onUpdate: (self) => {
+                const progress = self.progress;
+
+                // Animate circles based on scroll
+                gsap.to(circle1, {
+                    x: `+=${progress * 200}`,
+                    rotation: progress * 360,
+                    scale: 1 + Math.sin(progress * Math.PI * 4) * 0.2,
+                    duration: 0.1
+                });
+
+                gsap.to(circle2, {
+                    x: `-=${progress * 150}`,
+                    rotation: -progress * 360,
+                    scale: 1 + Math.cos(progress * Math.PI * 4) * 0.2,
+                    duration: 0.1
+                });
+            }
+        });
+
+        // Section Animations
+        gsap.from('.hero-title', {
+            scrollTrigger: {
+                trigger: '#hero',
+                start: 'left center',
+            },
+            y: 100,
+            opacity: 0,
+            scale: 0.8,
+            duration: 1.2,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.hero-subtitle', {
+            scrollTrigger: {
+                trigger: '#hero',
+                start: 'left center',
+            },
+            y: 50,
+            opacity: 0,
+            duration: 1,
+            delay: 0.3,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.about-title', {
+            scrollTrigger: {
+                trigger: '#about',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            x: -100,
+            opacity: 0,
+            duration: 1,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.about-label', {
+            scrollTrigger: {
+                trigger: '#about',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            y: 50,
+            opacity: 0,
+            duration: 1,
+            delay: 0.3,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.work-title', {
+            scrollTrigger: {
+                trigger: '#work',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            y: -100,
+            opacity: 0,
+            duration: 1,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.work-item', {
+            scrollTrigger: {
+                trigger: '#work',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            y: 100,
+            opacity: 0,
+            rotation: 10,
+            stagger: 0.1,
+            duration: 0.8,
+            ease: 'back.out(1.7)'
+        });
+
+        gsap.from('.contact-title', {
+            scrollTrigger: {
+                trigger: '#contact',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            scale: 0.8,
+            opacity: 0,
+            duration: 1,
+            ease: 'power3.out'
+        });
+
+        gsap.from('.contact-email', {
+            scrollTrigger: {
+                trigger: '#contact',
+                containerAnimation: gsap.getById('horizontal-scroll'),
+                start: 'left center',
+            },
+            y: 50,
+            opacity: 0,
+            duration: 1,
+            delay: 0.3,
+            ease: 'power3.out'
+        });
+
+        // Refresh ScrollTrigger on resize
+        window.addEventListener('resize', () => {
+            ScrollTrigger.refresh();
+        });
+
+        // Initial load animation
+        window.addEventListener('load', () => {
+            gsap.from('body', {
+                opacity: 0,
+                duration: 0.8,
+                ease: 'power2.out'
+            });
+        });
+    </script>
+</body>
+</html>
