@@ -8,6 +8,7 @@
     <!-- GSAP Libraries -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js"></script>
 
     <style>
         /* Reset and Base Styles */
@@ -24,6 +25,32 @@
             background: #000000;
             color: #FFFFFF;
             cursor: none;
+        }
+
+        /* Left/Right Navigation Areas - Visual Feedback */
+        .nav-area {
+            position: fixed;
+            top: 0;
+            width: 50%;
+            height: 100%;
+            z-index: 500;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .nav-area-left {
+            left: 0;
+            cursor: w-resize;
+        }
+
+        .nav-area-right {
+            right: 0;
+            cursor: e-resize;
+        }
+
+        body.show-nav-cursors .nav-area {
+            pointer-events: auto;
         }
 
         /* WebGL Canvas for Distortion Shader */
@@ -121,6 +148,7 @@
             background: rgba(255, 255, 255, 0.3);
             transition: all 0.3s ease;
             border: 2px solid transparent;
+            pointer-events: none; /* Dots are not interactive */
         }
 
         .nav-dot.active {
@@ -128,11 +156,6 @@
             transform: scale(1.3);
             border-color: #FF0000;
             box-shadow: 0 0 20px rgba(255, 0, 0, 0.8);
-        }
-
-        .nav-dot:hover {
-            transform: scale(1.2);
-            background: rgba(255, 0, 0, 0.6);
         }
 
         /* Typography */
@@ -377,6 +400,10 @@
     <div class="red-circle red-circle-1"></div>
     <div class="red-circle red-circle-2"></div>
 
+    <!-- Left/Right Navigation Areas -->
+    <div class="nav-area nav-area-left"></div>
+    <div class="nav-area nav-area-right"></div>
+
     <!-- Navigation Dots -->
     <div class="nav-dots">
         <div class="nav-dot active" data-section="0"></div>
@@ -468,7 +495,6 @@
             gl.viewport(0, 0, canvas.width, canvas.height);
         }
         resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
 
         // Mouse position
         let mouseX = 0.5;
@@ -647,7 +673,7 @@
         // Animation loop
         let startTime = Date.now();
 
-        function render() {
+        function renderDistortionShader() {
             const currentTime = (Date.now() - startTime) * 0.001;
 
             gl.clearColor(0, 0, 0, 0);
@@ -659,80 +685,220 @@
 
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-            requestAnimationFrame(render);
+            requestAnimationFrame(renderDistortionShader);
         }
 
-        render();
+        renderDistortionShader();
 
         // ==========================================
         // GSAP ANIMATIONS & PARALLAX
         // ==========================================
 
-        gsap.registerPlugin(ScrollTrigger);
+        gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 
-        // Horizontal Scroll Setup
+        // Horizontal Scroll Setup with dynamic calculations
         const sections = gsap.utils.toArray('section');
         const container = document.querySelector('.horizontal-sections');
-
-        const totalWidth = container.scrollWidth;
-        const viewportWidth = window.innerWidth;
-        const scrollDistance = totalWidth - viewportWidth;
-
-        gsap.to(container, {
-            x: -scrollDistance,
-            ease: 'none',
-            scrollTrigger: {
-                trigger: '.scroll-container',
-                start: 'top top',
-                end: () => `+=${scrollDistance}`,
-                scrub: 1,
-                pin: true,
-                anticipatePin: 1,
-                invalidateOnRefresh: true
-            }
-        });
-
-        // Navigation Dots
         const navDots = document.querySelectorAll('.nav-dot');
 
-        navDots.forEach((dot, index) => {
-            dot.addEventListener('click', () => {
-                const sectionWidth = window.innerWidth;
-                const scrollTo = sectionWidth * index;
+        let totalWidth, viewportWidth, scrollDistance;
+        let horizontalScrollTween;
+        let isSnapping = false;
+        let isNavigating = false; // Flag to track click navigation
+        let currentSectionIndex = 0;
 
-                gsap.to(window, {
-                    duration: 1.5,
-                    scrollTo: scrollTo,
-                    ease: 'power2.inOut'
-                });
+        // Function to calculate scroll distances
+        function calculateScrollDistance() {
+            totalWidth = container.scrollWidth;
+            viewportWidth = window.innerWidth;
+            scrollDistance = totalWidth - viewportWidth;
+            return scrollDistance;
+        }
+
+        // Function to setup horizontal scroll animation
+        function setupHorizontalScroll(preserveSection = false) {
+            calculateScrollDistance();
+
+            // Store current section before killing the tween
+            const previousSection = preserveSection ? currentSectionIndex : 0;
+
+            // Kill existing ScrollTrigger instances related to horizontal scroll
+            ScrollTrigger.getAll().forEach(trigger => {
+                if (trigger.vars.trigger === '.scroll-container' && trigger.vars.pin) {
+                    trigger.kill();
+                }
             });
-        });
 
-        // Update active dot on scroll
-        ScrollTrigger.create({
-            trigger: '.scroll-container',
-            start: 'top top',
-            end: () => `+=${scrollDistance}`,
-            onUpdate: (self) => {
-                const progress = self.progress;
-                const currentSection = Math.floor(progress * sections.length);
+            // Kill existing tween if it exists
+            if (horizontalScrollTween) {
+                horizontalScrollTween.kill();
+            }
 
-                navDots.forEach((dot, index) => {
-                    if (index === currentSection) {
-                        dot.classList.add('active');
-                    } else {
-                        dot.classList.remove('active');
+            // Create horizontal scroll animation with snap
+            horizontalScrollTween = gsap.to(container, {
+                x: -scrollDistance,
+                ease: 'none',
+                scrollTrigger: {
+                    trigger: '.scroll-container',
+                    start: 'top top',
+                    end: () => `+=${scrollDistance}`,
+                    scrub: 1,
+                    pin: true,
+                    anticipatePin: 1,
+                    invalidateOnRefresh: true,
+                    snap: {
+                        snapTo: (progress) => {
+                            // Only snap if NOT navigating via click
+                            if (isNavigating) {
+                                return progress; // Don't snap, return current progress
+                            }
+                            // Otherwise snap to nearest section
+                            return Math.round(progress * (sections.length - 1)) / (sections.length - 1);
+                        },
+                        duration: { min: 0.2, max: 0.6 }, // Adaptive duration based on distance
+                        delay: 0.1, // Small delay before snapping
+                        ease: 'power2.inOut'
+                    },
+                    onUpdate: (self) => {
+                        updateActiveSection(self.progress);
                     }
-                });
+                }
+            });
 
-                // Hide scroll indicator after first scroll
-                if (progress > 0.05) {
-                    gsap.to('.scroll-indicator', { opacity: 0, duration: 0.3 });
-                } else {
-                    gsap.to('.scroll-indicator', { opacity: 0.5, duration: 0.3 });
+            // If preserving section, scroll back to it
+            if (preserveSection && previousSection > 0) {
+                const targetProgress = previousSection / (sections.length - 1);
+                const scrollTrigger = ScrollTrigger.getById(horizontalScrollTween.scrollTrigger.id);
+                if (scrollTrigger) {
+                    const targetScroll = scrollTrigger.start + (targetProgress * scrollDistance);
+                    window.scrollTo(0, targetScroll);
                 }
             }
+        }
+
+        // Initial setup
+        setupHorizontalScroll();
+
+        // Update active section indicator
+        function updateActiveSection(progress) {
+            // Clamp progress between 0 and 1
+            progress = Math.max(0, Math.min(1, progress));
+
+            // Calculate current section (with more precise rounding)
+            let sectionIndex;
+            if (progress >= 0.99) {
+                sectionIndex = sections.length - 1;
+            } else {
+                sectionIndex = Math.round(progress * (sections.length - 1));
+            }
+
+            currentSectionIndex = Math.max(0, Math.min(sectionIndex, sections.length - 1));
+
+            // Update navigation dots
+            navDots.forEach((dot, index) => {
+                if (index === currentSectionIndex) {
+                    dot.classList.add('active');
+                } else {
+                    dot.classList.remove('active');
+                }
+            });
+
+            // Hide scroll indicator after first scroll
+            if (progress > 0.05) {
+                gsap.to('.scroll-indicator', { opacity: 0, duration: 0.3 });
+            } else {
+                gsap.to('.scroll-indicator', { opacity: 0.5, duration: 0.3 });
+            }
+        }
+
+        // Navigation function for programmatic section changes
+        function navigateToSection(targetIndex) {
+            // Clamp target index to valid range
+            targetIndex = Math.max(0, Math.min(targetIndex, sections.length - 1));
+
+            // Don't navigate if already at target
+            if (targetIndex === currentSectionIndex) {
+                return;
+            }
+
+            isSnapping = true;
+            isNavigating = true; // Disable snap scrolling during click navigation
+
+            const targetProgress = targetIndex / (sections.length - 1);
+            const scrollTrigger = horizontalScrollTween.scrollTrigger;
+            const targetScroll = scrollTrigger.start + (targetProgress * scrollDistance);
+
+            gsap.to(window, {
+                scrollTo: targetScroll,
+                duration: 0.7,
+                ease: 'power2.inOut',
+                onComplete: () => {
+                    isSnapping = false;
+                    isNavigating = false; // Re-enable snap scrolling after navigation completes
+                }
+            });
+        }
+
+        // ==========================================
+        // LEFT/RIGHT SCREEN CLICK NAVIGATION
+        // ==========================================
+
+        const navAreaLeft = document.querySelector('.nav-area-left');
+        const navAreaRight = document.querySelector('.nav-area-right');
+
+        // Enable navigation cursors
+        document.body.classList.add('show-nav-cursors');
+
+        // Left area click - go to previous section
+        navAreaLeft.addEventListener('click', (e) => {
+            // Check if click is on an interactive element
+            if (isInteractiveElement(e.target)) {
+                return;
+            }
+
+            const previousSection = currentSectionIndex - 1;
+            if (previousSection >= 0) {
+                navigateToSection(previousSection);
+            }
         });
+
+        // Right area click - go to next section
+        navAreaRight.addEventListener('click', (e) => {
+            // Check if click is on an interactive element
+            if (isInteractiveElement(e.target)) {
+                return;
+            }
+
+            const nextSection = currentSectionIndex + 1;
+            if (nextSection < sections.length) {
+                navigateToSection(nextSection);
+            }
+        });
+
+        // Helper function to check if element or its parents are interactive
+        function isInteractiveElement(element) {
+            if (!element) return false;
+
+            // Check if element or any parent is interactive
+            let current = element;
+            while (current && current !== document.body) {
+                const tag = current.tagName.toLowerCase();
+                const isClickable = tag === 'a' || tag === 'button' || tag === 'input' ||
+                                  tag === 'textarea' || tag === 'select';
+                const hasClickHandler = current.onclick !== null ||
+                                      current.getAttribute('onclick') !== null;
+                const isWorkItem = current.classList.contains('work-item') ||
+                                 current.classList.contains('work-item-inner');
+
+                if (isClickable || hasClickHandler || isWorkItem) {
+                    return true;
+                }
+
+                current = current.parentElement;
+            }
+
+            return false;
+        }
 
         // 3D Parallax Effect for Red Circles
         const circle1 = document.querySelector('.red-circle-1');
@@ -891,10 +1057,32 @@
             ease: 'power3.out'
         });
 
-        // Refresh ScrollTrigger on resize
+        // ==========================================
+        // COMPREHENSIVE RESIZE HANDLING
+        // ==========================================
+
+        let resizeTimeout;
+
         window.addEventListener('resize', () => {
-            ScrollTrigger.refresh();
+            // Clear existing timeout
+            clearTimeout(resizeTimeout);
+
+            // Debounce resize to avoid excessive recalculations
+            resizeTimeout = setTimeout(() => {
+                handleResize();
+            }, 250);
         });
+
+        function handleResize() {
+            // Update WebGL distortion canvas first
+            resizeCanvas();
+
+            // Rebuild horizontal scroll animation while preserving current section
+            setupHorizontalScroll(true);
+
+            // Refresh all ScrollTrigger instances
+            ScrollTrigger.refresh();
+        }
 
         // Initial load animation
         window.addEventListener('load', () => {
@@ -903,6 +1091,9 @@
                 duration: 0.8,
                 ease: 'power2.out'
             });
+
+            // Initialize with proper section
+            updateActiveSection(0);
         });
     </script>
 </body>
